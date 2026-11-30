@@ -33,7 +33,7 @@ export const products: Product[] = [
     nameAr: "إيمونيتي شيلد – درع المناعة",
     nameEn: "Immunity Shield",
     nameFr: "Immunity Shield – Bouclier immunité",
-    description: "سبيرولينا 92% وفيتامين C 8%. 60 كبسولة تكفي حتى شهر كامل (بجرعة كبسولتين يوميا).",
+    description: "سبيرولينا 92% وفيتامين C 8%. 60 كبسولة: شهر (2 فالنهار) ولا شهرين (1 فالنهار).",
     unitPrice: 240,
     tiers: [240, 440, 620],
     category: "الصحة والعافية",
