@@ -1,7 +1,7 @@
 {
   "_readme": "Single source for every customer-facing price and constant. After editing, run `npm run sync-config` in frontend/. Existing product prices are locked by backend/tests/test_price_lock.py. Never put costs, fees, margins or ad targets here: this file is committed and copied into the browser bundle. Internal numbers live in the untracked .internal-numbers.json at the repo root.",
   "currency": "MAD",
-  "default_pack_size": 3,
+  "default_pack_size": 2,
   "upsell_window_seconds": 180,
   "upsells": {
     "vitality-gummies": { "offer_sku": "immunity-shield", "price_mad": 119 },

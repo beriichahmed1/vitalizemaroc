@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ProductViewTracker } from "@/components/product-view-tracker";
 import { AddToCartButton, ProductPurchase } from "@/components/purchase";
 import { formatMad, getProduct, listedProducts, products } from "@/lib/catalog";
-import { formatPerUnit } from "@/lib/pricing";
+import { boxesLabel, formatPerUnit } from "@/lib/pricing";
 import { productContent, themeStyle } from "@/lib/product-content";
 import { reviews } from "@/lib/reviews";
 import { whatsappUrl } from "@/lib/site";
@@ -21,7 +21,7 @@ const FAQ = [
   { q: "واش التوصيل شامل فالثمن؟", a: "نعم. السعر النهائي شامل التوصيل لجميع مدن المغرب." },
   { q: "شنو يوقع إذا كان عيب فالمنتج؟", a: "عندك 30 يوماً للاسترجاع أو الاستبدال فحالة عيب فالتغليف أو التصنيع." },
   { q: "واش كتصلو بيا قبل الإرسال؟", a: "نعم، كنتواصلو معاك لتأكيد الطلب. خلي هاتفك قريب بعد الطلب." },
-  { q: "شنو الفرق بين العروض؟", a: "كل ما زدتي قطع من نفس المنتج، ثمن القطعة كيهبط. الثمن الإجمالي كيبان قبل الإضافة للسلة." },
+  { q: "شنو الفرق بين العروض؟", a: "كل ما زدتي علب من نفس المنتج، ثمن العلبة كيهبط. الثمن الإجمالي كيبان قبل الإضافة للسلة." },
 ];
 
 export function generateStaticParams() {
@@ -172,7 +172,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <h3>العروض ({product.nameEn})</h3>
           {product.tiers.map((tierPrice, index) => (
             <div className="total-row" key={tierPrice}>
-              <span>{index === 0 ? "قطعة وحدة" : index === 1 ? "قطعتين" : "3 قطع"}</span>
+              <span>{boxesLabel(index + 1)}</span>
               <strong>{formatMad(tierPrice)} <small className="muted">· {formatPerUnit(tierPrice, index + 1)}</small></strong>
             </div>
           ))}

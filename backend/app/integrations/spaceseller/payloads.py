@@ -66,11 +66,24 @@ def _order_lines(order: Any) -> list[dict[str, Any]]:
                     "unit_price": unit,
                 })
             continue
-        lines.append({
-            "sku": _spaceseller_sku(item.sku),
-            "quantity": int(item.quantity),
-            "unit_price": _money(item.unit_price_mad),
-        })
+        lines.extend(_pack_lines(_spaceseller_sku(item.sku), int(item.quantity), _money(item.line_total_mad)))
+    return lines
+
+
+def _pack_lines(sku: str, quantity: int, line_total: int) -> list[dict[str, Any]]:
+    """Lines whose quantity x unit_price adds up to exactly the pack price we charged.
+
+    A pack price that does not divide evenly in whole dirhams (499 for 2, 620 for 3) is sent
+    as two lines of the same sku one dirham apart: 499 -> 1 x 250 + 1 x 249.
+    """
+    if quantity <= 0:
+        return []
+    base, extra = divmod(line_total, quantity)
+    lines = []
+    if extra:
+        lines.append({"sku": sku, "quantity": extra, "unit_price": base + 1})
+    if quantity - extra:
+        lines.append({"sku": sku, "quantity": quantity - extra, "unit_price": base})
     return lines
 
 

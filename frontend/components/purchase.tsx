@@ -5,7 +5,13 @@ import { useStore } from "@/components/store-provider";
 import { getProduct, mixPacksWith } from "@/lib/catalog";
 import { productContent, themeStyle } from "@/lib/product-content";
 import { whatsappUrl } from "@/lib/site";
-import { DEFAULT_PACK_SIZE, formatMad, formatPerUnit, savingsVsSingles, tierTotal } from "@/lib/pricing";
+import { boxesLabel, DEFAULT_PACK_SIZE, formatMad, formatPerUnit, savingsVsSingles, tierTotal } from "@/lib/pricing";
+
+/**
+ * Badges on the pack list. Neutral wording on purpose (law 31-08): no "most ordered" claim.
+ * "وفر أكثر" is true by the prices (biggest saving).
+ */
+export const PACK_BADGES: Record<number, string> = { 2: "اختيار متوازن", 3: "وفر أكثر" };
 
 export function AddToCartButton({
   sku,
@@ -68,7 +74,7 @@ export function ProductPurchase({ sku }: { sku: string }) {
               <span className="option-main">
                 <input type="radio" name={`quantity-${sku}`} checked={!selectedMix && quantity === count} onChange={() => selectTier(count)} />
                 <span>
-                  <strong>{count === 1 ? "قطعة وحدة" : count === 2 ? "قطعتين" : "3 قطع"}</strong>
+                  <strong>{boxesLabel(count)}</strong>
                   <small className="muted">
                     {formatPerUnit(tierPrice, count)}
                     {content?.unitDuration ? ` · تكفيك ${count === 1 ? "شهر" : count === 2 ? "شهرين" : "3 شهور"}` : ""}
@@ -78,7 +84,7 @@ export function ProductPurchase({ sku }: { sku: string }) {
               <span className="option-price">
                 <strong>{formatMad(tierPrice)}</strong>
                 {saving > 0 && <small className="saving-chip">وفّر {formatMad(saving)}</small>}
-                {count === 3 && <small className="best-chip">أحسن قيمة</small>}
+                {PACK_BADGES[count] && <small className="best-chip">{PACK_BADGES[count]}</small>}
               </span>
             </label>
           );
@@ -112,11 +118,24 @@ export function ProductPurchase({ sku }: { sku: string }) {
 
       {stickyVisible && (
         <div className="sticky-buy" role="region" aria-label="شراء سريع">
-          <div>
-            <strong>{formatMad(total)}</strong>
-            <small className="muted"> · {selectedMix ? selectedMix.shortLabel : `${quantity} ${quantity === 1 ? "قطعة" : "قطع"}`}</small>
+          {/* Change the pack without scrolling back up; same state as the list above, total updates at once. */}
+          <div className="sticky-packs" role="radiogroup" aria-label="اختار عدد العلب">
+            {product.tiers.map((_, index) => {
+              const count = index + 1;
+              const checked = !selectedMix && quantity === count;
+              return (
+                <button key={count} type="button" role="radio" aria-checked={checked} className={`sticky-pack ${checked ? "selected" : ""}`} onClick={() => selectTier(count)}>
+                  {count === 1 ? "1 علبة" : `${count} علب`}
+                </button>
+              );
+            })}
           </div>
-          <button className="button cta" onClick={addSelection}>اطلب الآن</button>
+          <div className="sticky-row">
+            <strong className="sticky-summary">
+              {selectedMix ? <span dir="ltr">{selectedMix.shortLabel}</span> : boxesLabel(quantity)} · {formatMad(total)}
+            </strong>
+            <button className="button cta" onClick={addSelection}>اطلب الآن · {formatMad(total)}</button>
+          </div>
         </div>
       )}
     </div>

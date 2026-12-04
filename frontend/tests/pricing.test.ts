@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_PACK_SIZE, formatMad, formatPerUnit, perUnitPrice, savingsVsSingles, tierTotal } from "../lib/pricing.ts";
+import { readFileSync } from "node:fs";
+import { boxesLabel, DEFAULT_PACK_SIZE, formatMad, formatPerUnit, perUnitPrice, savingsVsSingles, tierTotal } from "../lib/pricing.ts";
 import { products } from "../lib/catalog.ts";
 
 const EXPECTED: Record<string, number[]> = {
@@ -36,8 +37,33 @@ test("formatMad groups thousands", () => {
   assert.equal(formatMad(280), "280 درهم");
 });
 
-test("the 3-pack is pre-selected", () => {
-  assert.equal(DEFAULT_PACK_SIZE, 3);
+test("the 2-box pack is pre-selected", () => {
+  assert.equal(DEFAULT_PACK_SIZE, 2);
+});
+
+test("packs are labelled in boxes, never pieces", () => {
+  assert.equal(boxesLabel(1), "علبة وحدة");
+  assert.equal(boxesLabel(2), "2 علب");
+  assert.equal(boxesLabel(3), "3 علب");
+  for (const file of ["components/purchase.tsx", "app/products/[slug]/page.tsx", "app/page.tsx", "app/collections/all/page.tsx"]) {
+    assert.ok(!/قطع|قطعة|قطعتين/.test(readFileSync(file, "utf8")), `${file} still says pieces`);
+  }
+});
+
+test("product page bottom bar: 1/2/3 selector, bold box count + total, button with total, badges", () => {
+  const ui = readFileSync("components/purchase.tsx", "utf8");
+  assert.match(ui, /className="sticky-packs" role="radiogroup"/);
+  assert.match(ui, /boxesLabel\(quantity\)\} · \{formatMad\(total\)\}/);
+  assert.match(ui, /اطلب الآن · \{formatMad\(total\)\}/);
+  assert.match(ui, /2: "اختيار متوازن", 3: "وفر أكثر"/);
+});
+
+test("the bar total for each pack is the exact config price (same number the API charges)", () => {
+  const expected: Record<string, number[]> = { "vitality-gummies": [280, 499, 690], "immunity-shield": [240, 440, 620] };
+  for (const [sku, prices] of Object.entries(expected)) {
+    const product = products.find((item) => item.sku === sku)!;
+    assert.deepEqual([1, 2, 3].map((count) => tierTotal(product.tiers, count)), prices, sku);
+  }
 });
 
 test("per-box price for each pack (totals unchanged)", () => {

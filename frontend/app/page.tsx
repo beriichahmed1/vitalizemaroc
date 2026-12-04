@@ -12,7 +12,7 @@ const FAQ = [
   { q: "كيفاش كنخلص؟", a: "الدفع نقداً عند الاستلام، وتقدر تفحص الطلب قبل ما تخلص." },
   { q: "واش التوصيل شامل فالثمن؟", a: "نعم، السعر النهائي شامل التوصيل لجميع مدن المغرب." },
   { q: "كيفاش نعرف المكونات وطريقة الاستعمال؟", a: "كل منتج عندو صفحة بالتفاصيل، والمعلومات الرسمية كتكون على ملصق المنتج." },
-  { q: "شنو الفرق بين العروض؟", a: "كل ما زدتي قطع من نفس المنتج، الثمن ديال القطعة كيهبط. الثمن الإجمالي كيبان قبل الإضافة للسلة." },
+  { q: "شنو الفرق بين العروض؟", a: "كل ما زدتي علب من نفس المنتج، ثمن العلبة كيهبط. الثمن الإجمالي كيبان قبل الإضافة للسلة." },
 ];
 
 const HOME_IMAGES: Record<string, string> = {
@@ -61,7 +61,7 @@ export default function HomePage() {
               <h3><span dir="ltr" className="fr-name">{product.nameFr}</span><small className="muted">{product.nameAr}</small></h3>
               <p className="muted">{product.description}</p>
               <p className="price">{formatMad(product.unitPrice)}</p>
-              <p className="muted small">عرض قطعتين {formatMad(product.tiers[1])} · 3 قطع {formatMad(product.tiers[2])}</p>
+              <p className="muted small">عرض علبتين {formatMad(product.tiers[1])} · 3 علب {formatMad(product.tiers[2])}</p>
               <div className="actions">
                 <Link className="button secondary" href={`/products/${product.slug}`}>التفاصيل والعروض</Link>
                 <AddToCartButton sku={product.sku}>زيد للسلة</AddToCartButton>

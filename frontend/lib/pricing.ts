@@ -20,6 +20,11 @@ export function discountPercent(regularPrice: number, price: number): number {
   return Math.floor((1 - price / regularPrice) * 100);
 }
 
+/** "علبة وحدة", "2 علب", "3 علب": boxes, never "pieces". */
+export function boxesLabel(count: number): string {
+  return count === 1 ? "علبة وحدة" : `${count} علب`;
+}
+
 /** Pack size pre-selected on every product page. */
 export const DEFAULT_PACK_SIZE: number = STORE_CONFIG.default_pack_size;
 
