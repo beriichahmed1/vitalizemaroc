@@ -6,18 +6,48 @@ build-backend = "setuptools.build_meta"
 name = "vitalize-maroc-api"
 version = "0.1.0"
 requires-python = ">=3.11"
+# Exact pins = the set verified to work (local venv, 2026-12-04). The Docker image runs `pip install .`
+# with no lock file, so every package it installs is pinned here, transitive ones included.
+# Do NOT loosen opentelemetry-api: 1.46.0 changed _logs.get_logger() and FastAPI's built-in
+# telemetry then crashes on every request (500, even OPTIONS). tests/test_app_smoke.py catches it.
+# To upgrade: bump versions together, run the full test suite, then deploy.
 dependencies = [
-  "alembic>=1.13,<2",
-  "fastapi>=0.115,<1",
-  "httpx>=0.27,<1",
-  "psycopg[binary]>=3.2,<4",
-  "pydantic-settings>=2.6,<3",
-  "sqlalchemy>=2.0,<3",
-  "uvicorn[standard]>=0.30,<1",
+  # direct
+  "alembic==1.20.1",
+  "fastapi==0.162.4",
+  "httpx==0.28.1",
+  "psycopg[binary]==3.3.9",
+  "pydantic-settings==2.16.2",
+  "sqlalchemy==2.1.8",
+  "uvicorn[standard]==0.55.0",
+  # transitive, pinned for a reproducible image
+  "opentelemetry-api==1.45.2",
+  "starlette==1.10.0",
+  "pydantic==2.14.3",
+  "pydantic-core==2.50.4",
+  "annotated-doc==0.0.6",
+  "annotated-types==0.8.0",
+  "anyio==4.16.0",
+  "certifi==2026.10.23",
+  "click==8.5.1",
+  "h11==0.16.0",
+  "httpcore==1.0.9",
+  "httptools==0.9.0",
+  "idna==3.20",
+  "mako==1.4.3",
+  "markupsafe==3.0.4",
+  "psycopg-binary==3.3.9",
+  "python-dotenv==1.2.4",
+  "pyyaml==6.0.4",
+  "typing-extensions==4.16.0",
+  "typing-inspection==0.4.5",
+  "tzdata==2026.6",
+  "watchfiles==1.3.0",
+  "websockets==17.4",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<9"]
+test = ["pytest==8.4.2"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
