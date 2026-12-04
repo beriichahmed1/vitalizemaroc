@@ -101,7 +101,6 @@ h1, h2, h3, .hero-title { font-family: var(--font-tajawal), Tahoma, sans-serif; 
 .themed .best-chip { background: var(--accent); }
 .themed .notice { background: var(--accent-tint); }
 .themed .product-art { background: radial-gradient(circle at 35% 30%, var(--accent-tint), #fff 70%); color: var(--accent); border: 2px dashed color-mix(in srgb, var(--accent) 40%, transparent); }
-.themed .countdown span { background: var(--accent); }
 .product-name { display: grid; gap: 2px; margin: 0 0 8px; }
 .product-name .fr { font-family: var(--font-tajawal), sans-serif; font-weight: 800; font-size: 20px; color: var(--accent, var(--green)); text-align: start; }
 .product-name .ar { color: var(--muted); font-size: 15px; }
@@ -173,8 +172,8 @@ h1, h2, h3, .hero-title { font-family: var(--font-tajawal), Tahoma, sans-serif; 
 .cross-sells { margin: 18px 0; padding: 14px; background: white; border: 1px solid var(--line); border-radius: 12px; }
 .cross-sells h3 { margin: 0 0 4px; }
 .cross-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-.countdown { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0; }
-.countdown span { display: block; height: 100%; background: var(--green); transition: width .25s linear; }
+.upsell-yes { font-size: 1.15rem; padding-block: 16px; }
+.upsell-no { margin-top: 8px; }
 .sticky-buy { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px #0001; }
 .consent-banner { position: fixed; inset-inline: 12px; bottom: 12px; z-index: 60; max-width: 620px; margin-inline: auto; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: white; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 40px #0003; line-height: 1.8; font-size: 14px; }
 .consent-banner p { margin: 0 0 10px; }
@@ -221,3 +220,9 @@ h1, h2, h3, .hero-title { font-family: var(--font-tajawal), Tahoma, sans-serif; 
     order: 2 !important;
   }
 }
+/* Mix pack (home card + product page options) */
+.mix-divider { margin: 6px 0 0; }
+.mix-art { grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+.mix-art img { width: 100%; height: 100%; max-height: 170px; object-fit: contain; }
+.mix-option { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0; }
+.mix-option .price { margin: 2px 0; }

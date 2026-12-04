@@ -14,7 +14,6 @@ class Settings(BaseSettings):
     google_sheets_webhook_url: str = ""
     google_sheets_hmac_secret: str = ""
     delivery_fee_mad: int | None = Field(default=None, ge=0)
-    upsell_seconds: int = Field(default=15, ge=10, le=15)
     run_worker_in_api: bool = True
     trusted_proxy_count: int = Field(default=1, ge=0, le=5)
     log_level: str = "INFO"

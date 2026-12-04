@@ -1,4 +1,4 @@
-import { apiErrorMessage, GENERIC_ERROR } from "./errors";
+import { ApiError, apiErrorMessage, GENERIC_ERROR } from "./errors";
 import type { TrackingPayload } from "./tracking";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -8,6 +8,8 @@ export type CartLine = { sku: string; quantity: number };
 export type Quote = {
   lines: Array<{
     sku: string;
+    kind?: "product" | "mix_pack";
+    contents?: Record<string, number>;
     name_ar: string;
     quantity: number;
     unit_price_mad: number;
@@ -28,7 +30,7 @@ export type OrderResult = {
   order_token: string;
   status: string;
   total_mad: number;
-  upsell: null | { sku: string; name_ar: string; price_mad: number; expires_at: string };
+  upsell: null | { sku: string; name_ar: string; price_mad: number; regular_price_mad: number; expires_at: string };
 };
 
 export type OrderStatus = {
@@ -38,6 +40,7 @@ export type OrderStatus = {
   items: Array<{ sku: string; name: string; quantity: number; line_total_mad: number }>;
   total_mad: number;
   delivery_fee_mad: number;
+  upsell_outcome?: "offered" | "accepted" | "declined" | "expired" | null;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -52,7 +55,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(GENERIC_ERROR);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(apiErrorMessage((data as { detail?: unknown }).detail));
+  if (!response.ok) {
+    const detail = (data as { detail?: unknown }).detail;
+    throw new ApiError(apiErrorMessage(detail), typeof detail === "string" ? detail : undefined);
+  }
   return data as T;
 }
 

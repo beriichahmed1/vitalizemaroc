@@ -31,6 +31,9 @@ class Order(Base):
     delivery_fee_mad: Mapped[int] = mapped_column(Integer, nullable=False)
     total_mad: Mapped[int] = mapped_column(Integer, nullable=False)
     upsell_sku: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Post-order popup: price offered for upsell_sku, and what happened (offered/accepted/declined/expired).
+    upsell_price_mad: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    upsell_outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
     upsell_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     tracking_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     tracking_context: Mapped[dict | None] = mapped_column(JSON, nullable=True)

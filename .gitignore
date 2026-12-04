@@ -13,3 +13,14 @@ __pycache__/
 .venv/
 *.db
 *.sqlite3
+
+# Media / generated assets kept out of the store repo
+promo-video/
+creatives/**/*.mp4
+creatives/**/*.png
+*.egg-info/
+*.tsbuildinfo
+uploads/
+
+# Internal business numbers (costs, fees, margins): local only, never committed or shipped
+.internal-numbers.json

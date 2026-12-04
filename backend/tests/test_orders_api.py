@@ -24,16 +24,19 @@ def test_quote_is_authoritative(client):
     assert response.json()["total_mad"] == 720
 
 
-def test_order_with_upsell_accept_adds_exactly_one_99_line(client):
+def test_order_with_upsell_accept_adds_exactly_one_140_line(client):
+    # Immunity order -> popup offers Gummies at 140 (280 crossed out).
     created = client.post("/v1/orders", json=payload()).json()
     assert created["status"] == "upsell_pending"
-    assert created["upsell"]["price_mad"] == 99
+    assert created["upsell"]["sku"] == "vitality-gummies"
+    assert created["upsell"]["price_mad"] == 140
+    assert created["upsell"]["regular_price_mad"] == 280
     assert created["total_mad"] == 240 + 30
 
     token = created["order_token"]
     accepted = client.post(f"/v1/orders/{token}/upsell", json={"decision": "accept"}).json()
     assert accepted["status"] == "submitted"
-    assert accepted["total_mad"] == 240 + 30 + 99
+    assert accepted["total_mad"] == 240 + 30 + 140
     assert sum(1 for i in accepted["items"] if i["item_kind"] == "post_form_offer") == 1
 
     again = client.post(f"/v1/orders/{token}/upsell", json={"decision": "accept"}).json()

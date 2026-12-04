@@ -2,10 +2,10 @@
 
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useStore } from "@/components/store-provider";
-import { getProduct } from "@/lib/catalog";
+import { getProduct, mixPacksWith } from "@/lib/catalog";
 import { productContent, themeStyle } from "@/lib/product-content";
 import { whatsappUrl } from "@/lib/site";
-import { formatMad, savingsVsSingles, tierTotal } from "@/lib/pricing";
+import { DEFAULT_PACK_SIZE, formatMad, formatPerUnit, savingsVsSingles, tierTotal } from "@/lib/pricing";
 
 export function AddToCartButton({
   sku,
@@ -29,7 +29,9 @@ export function AddToCartButton({
 export function ProductPurchase({ sku }: { sku: string }) {
   const product = getProduct(sku);
   const store = useStore();
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(DEFAULT_PACK_SIZE);
+  // null = one of the product's own packs (quantity above); otherwise the selected mix pack sku.
+  const [mixSku, setMixSku] = useState<string | null>(null);
   const [stickyVisible, setStickyVisible] = useState(false);
   const ctaRef = useRef<HTMLButtonElement | null>(null);
 
@@ -46,7 +48,14 @@ export function ProductPurchase({ sku }: { sku: string }) {
   if (!product) return null;
   const content = productContent[product.sku];
   const waUrl = whatsappUrl(`السلام، بغيت نستفسر على ${product.nameAr}`);
-  const total = tierTotal(product.tiers, quantity);
+  const mixes = mixPacksWith(product.sku);
+  const selectedMix = mixes.find((pack) => pack.sku === mixSku) ?? null;
+  const total = selectedMix ? selectedMix.price : tierTotal(product.tiers, quantity);
+  const addSelection = () => (selectedMix ? store.add(selectedMix.sku, 1) : store.add(sku, quantity));
+  const selectTier = (count: number) => {
+    setMixSku(null);
+    setQuantity(count);
+  };
 
   return (
     <div className="themed" style={themeStyle(sku)}>
@@ -54,15 +63,14 @@ export function ProductPurchase({ sku }: { sku: string }) {
         {product.tiers.map((tierPrice, index) => {
           const count = index + 1;
           const saving = savingsVsSingles(product.unitPrice, product.tiers, count);
-          const perUnit = Math.round(tierPrice / count);
           return (
-            <label key={count} className={`quantity-option ${quantity === count ? "selected" : ""}`}>
+            <label key={count} className={`quantity-option ${!selectedMix && quantity === count ? "selected" : ""}`}>
               <span className="option-main">
-                <input type="radio" name={`quantity-${sku}`} checked={quantity === count} onChange={() => setQuantity(count)} />
+                <input type="radio" name={`quantity-${sku}`} checked={!selectedMix && quantity === count} onChange={() => selectTier(count)} />
                 <span>
                   <strong>{count === 1 ? "قطعة وحدة" : count === 2 ? "قطعتين" : "3 قطع"}</strong>
                   <small className="muted">
-                    {count > 1 ? `${formatMad(perUnit)} للقطعة` : "الثمن العادي"}
+                    {formatPerUnit(tierPrice, count)}
                     {content?.unitDuration ? ` · تكفيك ${count === 1 ? "شهر" : count === 2 ? "شهرين" : "3 شهور"}` : ""}
                   </small>
                 </span>
@@ -75,8 +83,24 @@ export function ProductPurchase({ sku }: { sku: string }) {
             </label>
           );
         })}
+        {mixes.length > 0 && <p className="muted small mix-divider">ولا خود باك ميكس (Gummies + Immunity):</p>}
+        {mixes.map((pack) => (
+          <label key={pack.sku} className={`quantity-option ${selectedMix?.sku === pack.sku ? "selected" : ""}`}>
+            <span className="option-main">
+              <input type="radio" name={`quantity-${sku}`} checked={selectedMix?.sku === pack.sku} onChange={() => setMixSku(pack.sku)} />
+              <span>
+                <strong dir="ltr">Pack Mix · {pack.shortLabel}</strong>
+                <small className="muted">{pack.boxCount} علب · {formatPerUnit(pack.price, pack.boxCount)}</small>
+              </span>
+            </span>
+            <span className="option-price">
+              <strong>{formatMad(pack.price)}</strong>
+              {pack.regularPrice > pack.price && <small className="saving-chip">وفّر {formatMad(pack.regularPrice - pack.price)}</small>}
+            </span>
+          </label>
+        ))}
       </div>
-      <button ref={ctaRef} className="button full cta" onClick={() => store.add(sku, quantity)}>
+      <button ref={ctaRef} className="button full cta" onClick={addSelection}>
         اطلب الآن والدفع عند الاستلام — {formatMad(total)}
       </button>
       <ul className="order-assurances">
@@ -90,9 +114,9 @@ export function ProductPurchase({ sku }: { sku: string }) {
         <div className="sticky-buy" role="region" aria-label="شراء سريع">
           <div>
             <strong>{formatMad(total)}</strong>
-            <small className="muted"> · {quantity} {quantity === 1 ? "قطعة" : "قطع"}</small>
+            <small className="muted"> · {selectedMix ? selectedMix.shortLabel : `${quantity} ${quantity === 1 ? "قطعة" : "قطع"}`}</small>
           </div>
-          <button className="button cta" onClick={() => store.add(sku, quantity)}>اطلب الآن</button>
+          <button className="button cta" onClick={addSelection}>اطلب الآن</button>
         </div>
       )}
     </div>

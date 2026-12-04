@@ -28,15 +28,16 @@ async def lifespan(_: FastAPI):
         ):
             raise RuntimeError("GOOGLE_SHEETS_HMAC_SECRET must be a random value of at least 32 characters")
 
-    task = None
-    if settings.run_worker_in_api:
-        from app.worker import run
+    from app.worker import run, sweep_stale_upsells_forever
 
-        task = asyncio.create_task(run())
+    # Safeguard runs in the API even when the worker is a separate service: startup + every minute.
+    tasks = [asyncio.create_task(sweep_stale_upsells_forever())]
+    if settings.run_worker_in_api:
+        tasks.append(asyncio.create_task(run()))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
 
 

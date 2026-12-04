@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { fetchOrderStatus, updateOrderContact, type OrderStatus } from "@/lib/api";
-import { getProduct } from "@/lib/catalog";
+import { getMixPack, lineLabel } from "@/lib/catalog";
 import { normalizeMoroccanMobile } from "@/lib/phone";
 import { formatMad } from "@/lib/pricing";
 import { trackEvent } from "@/lib/tracking";
@@ -17,6 +17,7 @@ export default function ThankYouPage() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [upsellLate, setUpsellLate] = useState(false);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -41,6 +42,10 @@ export default function ThankYouPage() {
 
   useEffect(() => {
     const token = window.sessionStorage.getItem("vitalize-order-token");
+    if (window.sessionStorage.getItem("vitalize-upsell-late")) {
+      window.sessionStorage.removeItem("vitalize-upsell-late");
+      setUpsellLate(true);
+    }
     if (!token) {
       setState({ error: "ما لقيناش مرجع الطلب فهاد الجلسة." });
       return;
@@ -85,6 +90,7 @@ export default function ThankYouPage() {
           <>
             <p className="lead">توصلنا بطلبك. الأداء غادي يكون عند الاستلام.</p>
             <div className="call-note">📞 غادي نتصلو بيك قريباً لتأكيد الطلب. خلي هاتفك قريب.</div>
+            {upsellLate && <p className="notice small">الطلب ديالك تسجل كيفما كان، بلا العلبة الزايدة. إلا بغيتيها، قولها لينا فالمكالمة ديال التأكيد.</p>}
 
             <h2 className="mini-title">معلوماتك</h2>
             {editing ? (
@@ -128,7 +134,7 @@ export default function ThankYouPage() {
             <h2 className="mini-title">ملخص الطلب</h2>
             <div className="info-card">
               {state.items?.map((item, index) => (
-                <div className="total-row" key={`${item.sku}-${index}`}><span><strong dir="ltr">{getProduct(item.sku)?.nameFr ?? item.name}</strong> <small className="muted">· {item.quantity} {item.quantity > 1 ? "boîtes" : "boîte"}</small></span><strong>{formatMad(item.line_total_mad)}</strong></div>
+                <div className="total-row" key={`${item.sku}-${index}`}><span><strong dir="ltr">{lineLabel(item.sku).nameFr}</strong> <small className="muted">· {getMixPack(item.sku) ? `${item.quantity} pack` : `${item.quantity} ${item.quantity > 1 ? "boîtes" : "boîte"}`}</small></span><strong>{formatMad(item.line_total_mad)}</strong></div>
               ))}
               <div className="total-row grand"><span>المجموع عند الاستلام</span><strong>{formatMad(state.total ?? null)}</strong></div>
             </div>

@@ -10,15 +10,15 @@ from sqlalchemy.orm import Session, selectinload
 from app.db import SessionLocal
 from app.integrations.spaceseller.outbox import enqueue_lead
 from app.models import Order, OrderEvent, OrderItem, WebhookOutbox
-from app.pricing import PRODUCTS, calculate_quote
+from app.pricing import MIX_PACKS, PRODUCTS, calculate_quote, item_contents
 from app.schemas import ContactUpdateIn, OrderCreateIn, QuoteIn, UpsellDecisionIn
 from app.security import issue_order_token, normalize_moroccan_mobile, request_digest, verify_order_token
 from app.settings import get_settings
 from app.tracking.capi import enqueue_conversions
+from app.upsell import ACCEPTED, DECLINED, EXPIRED, OFFERED, UPSELL_WINDOW_SECONDS, choose_upsell
 
 router = APIRouter(prefix="/v1")
 
-UPSELL_PRICE_MAD = 99
 MAX_ORDERS_PER_PHONE_PER_HOUR = 5
 
 
@@ -58,6 +58,8 @@ def order_items_data(order: Order) -> list[dict]:
             "unit_price_mad": item.unit_price_mad,
             "line_total_mad": item.line_total_mad,
             "item_kind": item.item_kind,
+            # Boxes to pack for this line (a mix pack expands to its products).
+            "contents": item_contents(item.sku, item.quantity),
         }
         for item in order.items
     ]
@@ -81,8 +83,16 @@ def sheet_payload(order: Order) -> dict:
         "post_form_offer_mad": order.post_form_offer_mad,
         "delivery_fee_mad": order.delivery_fee_mad,
         "total_mad": order.total_mad,
+        "upsell": upsell_record(order),
         "attribution": {"tracking_consent": order.tracking_consent},
     }
+
+
+def upsell_record(order: Order) -> dict | None:
+    """Which popup offer was shown, at what price, and whether it was accepted."""
+    if not order.upsell_sku:
+        return None
+    return {"sku": order.upsell_sku, "price_mad": order.upsell_price_mad, "outcome": order.upsell_outcome}
 
 
 def finalize_order(db: Session, order: Order) -> None:
@@ -108,6 +118,7 @@ def public_order(order: Order) -> dict:
         "post_form_offer_mad": order.post_form_offer_mad,
         "delivery_fee_mad": order.delivery_fee_mad,
         "total_mad": order.total_mad,
+        "upsell_outcome": order.upsell_outcome,
         "currency": "MAD",
     }
 
@@ -120,7 +131,9 @@ def order_response(db: Session, order: Order) -> dict:
         result["upsell"] = {
             "sku": product.sku,
             "name_ar": product.name_ar,
-            "price_mad": UPSELL_PRICE_MAD,
+            "price_mad": order.upsell_price_mad,
+            # Crossed-out price = the product's real standing single-box price.
+            "regular_price_mad": product.unit_price_mad,
             "expires_at": aware(order.upsell_expires_at).astimezone(timezone.utc).isoformat(),
         }
     return result
@@ -199,11 +212,12 @@ def create_order(body: OrderCreateIn, request: Request, db: Session = Depends(ge
 
     counts = {line["sku"]: line["quantity"] for line in normalized_items}
     lines = {line["sku"]: line for line in quote_data["lines"]}
-    upsell_sku = None
-    if "vitality-gummies" not in counts:
-        upsell_sku = "vitality-gummies"
-    elif "immunity-shield" not in counts:
-        upsell_sku = "immunity-shield"
+    # Upsell eligibility looks at the boxes actually ordered, so a mix pack counts as both products.
+    boxes: set[str] = set()
+    for sku, quantity in counts.items():
+        boxes.update(item_contents(sku, quantity))
+    offer = choose_upsell(boxes)
+    upsell_sku = offer.sku if offer else None
 
     consent = bool(body.tracking and body.tracking.consent)
     context = None
@@ -227,20 +241,27 @@ def create_order(body: OrderCreateIn, request: Request, db: Session = Depends(ge
         delivery_fee_mad=settings.delivery_fee_mad,
         total_mad=quote_data["total_mad"],
         upsell_sku=upsell_sku,
-        upsell_expires_at=now + timedelta(seconds=settings.upsell_seconds) if upsell_sku else None,
+        upsell_price_mad=offer.price_mad if offer else None,
+        upsell_outcome=OFFERED if offer else None,
+        upsell_expires_at=now + timedelta(seconds=UPSELL_WINDOW_SECONDS) if offer else None,
         tracking_consent=consent,
         tracking_context=context,
         created_at=now,
     )
     for sku, quantity in counts.items():
-        product = PRODUCTS[sku]
+        if sku in MIX_PACKS:
+            pack = MIX_PACKS[sku]
+            name_ar, unit_price, kind = pack.name_ar, pack.price_mad, "mix_pack"
+        else:
+            product = PRODUCTS[sku]
+            name_ar, unit_price, kind = product.name_ar, product.unit_price_mad, "regular"
         order.items.append(OrderItem(
             sku=sku,
-            name_ar=product.name_ar,
+            name_ar=name_ar,
             quantity=quantity,
-            unit_price_mad=product.unit_price_mad,
+            unit_price_mad=unit_price,
             line_total_mad=lines[sku]["offer_total_mad"],
-            item_kind="regular",
+            item_kind=kind,
         ))
     db.add(order)
     db.add(OrderEvent(order_id=order.id, event_type="order_created", event_data={}))
@@ -265,29 +286,39 @@ def decide_upsell(token: str, body: UpsellDecisionIn, db: Session = Depends(get_
     if not order:
         raise HTTPException(status_code=404, detail="order_not_found")
     if order.status == "submitted":
+        # Already decided or expired. A repeated accept is harmless; a late accept is refused, never a second order.
+        if body.decision == "accept" and order.upsell_outcome != ACCEPTED:
+            raise HTTPException(status_code=409, detail="upsell_window_closed")
         return public_order(order)
 
     expires = aware(order.upsell_expires_at)
     if not expires or datetime.now(timezone.utc) >= expires:
+        # Hidden window is over: keep the original order exactly as placed.
+        order.upsell_outcome = EXPIRED
         finalize_order(db, order)
         db.commit()
+        if body.decision == "accept":
+            raise HTTPException(status_code=409, detail="upsell_window_closed")
         return public_order(order)
 
     if body.decision == "accept":
         product = PRODUCTS[order.upsell_sku]
+        price = order.upsell_price_mad
         order.items.append(OrderItem(
             sku=product.sku,
             name_ar=product.name_ar,
             quantity=1,
-            unit_price_mad=UPSELL_PRICE_MAD,
-            line_total_mad=UPSELL_PRICE_MAD,
+            unit_price_mad=price,
+            line_total_mad=price,
             item_kind="post_form_offer",
         ))
-        order.post_form_offer_mad = UPSELL_PRICE_MAD
-        order.total_mad += UPSELL_PRICE_MAD
-        db.add(OrderEvent(order_id=order.id, event_type="upsell_accepted", event_data={"sku": product.sku}))
+        order.post_form_offer_mad = price
+        order.total_mad += price
+        order.upsell_outcome = ACCEPTED
+        db.add(OrderEvent(order_id=order.id, event_type="upsell_accepted", event_data={"sku": product.sku, "price_mad": price}))
     else:
-        db.add(OrderEvent(order_id=order.id, event_type="upsell_declined", event_data={}))
+        order.upsell_outcome = DECLINED
+        db.add(OrderEvent(order_id=order.id, event_type="upsell_declined", event_data={"sku": order.upsell_sku}))
     finalize_order(db, order)
     db.commit()
     return public_order(order)

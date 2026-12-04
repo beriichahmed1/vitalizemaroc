@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatMad, savingsVsSingles, tierTotal } from "../lib/pricing.ts";
+import { DEFAULT_PACK_SIZE, formatMad, formatPerUnit, perUnitPrice, savingsVsSingles, tierTotal } from "../lib/pricing.ts";
 import { products } from "../lib/catalog.ts";
 
 const EXPECTED: Record<string, number[]> = {
@@ -34,4 +34,17 @@ test("invalid quantities are rejected", () => {
 test("formatMad groups thousands", () => {
   assert.equal(formatMad(1380), "1 380 درهم");
   assert.equal(formatMad(280), "280 درهم");
+});
+
+test("the 3-pack is pre-selected", () => {
+  assert.equal(DEFAULT_PACK_SIZE, 3);
+});
+
+test("per-box price for each pack (totals unchanged)", () => {
+  assert.deepEqual(perUnitPrice(690, 3), { value: 230, exact: true });
+  assert.deepEqual(perUnitPrice(620, 3), { value: 207, exact: false });
+  assert.deepEqual(perUnitPrice(499, 2), { value: 250, exact: false });
+  assert.equal(formatPerUnit(690, 3), "230 درهم للعلبة");
+  assert.equal(formatPerUnit(620, 3), "~207 درهم للعلبة");
+  assert.equal(formatPerUnit(280, 1), "280 درهم للعلبة");
 });

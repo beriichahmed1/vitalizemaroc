@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.pricing import MIX_PACKS, PRODUCTS
+
 PAYMENT_METHOD = "cash_on_delivery"
 CURRENCY = "MAD"
 
@@ -32,15 +34,44 @@ def _spaceseller_sku(sku: str) -> str:
     return SPACESELLER_SKUS.get(sku, sku)
 
 
+def mix_unit_prices(pack_sku: str) -> list[tuple[str, int, int]]:
+    """(product sku, boxes per pack, unit price) for one mix pack.
+
+    The pack price is split across its boxes in proportion to their single prices,
+    in whole dirhams, so the lines always add up to exactly the pack price.
+    """
+    pack = MIX_PACKS[pack_sku]
+    regular = pack.regular_price_mad
+    result: list[tuple[str, int, int]] = []
+    allocated = 0
+    for index, (sku, count) in enumerate(pack.contents):
+        if index == len(pack.contents) - 1:
+            unit = (pack.price_mad - allocated) // count
+        else:
+            unit = round(PRODUCTS[sku].unit_price_mad * pack.price_mad / regular)
+        allocated += unit * count
+        result.append((sku, count, unit))
+    return result
+
+
 def _order_lines(order: Any) -> list[dict[str, Any]]:
-    return [
-        {
+    lines: list[dict[str, Any]] = []
+    for item in order.items:
+        if item.sku in MIX_PACKS:
+            # SpaceSeller only knows the real products, so a mix pack is sent as its boxes.
+            for sku, count, unit in mix_unit_prices(item.sku):
+                lines.append({
+                    "sku": _spaceseller_sku(sku),
+                    "quantity": count * int(item.quantity),
+                    "unit_price": unit,
+                })
+            continue
+        lines.append({
             "sku": _spaceseller_sku(item.sku),
             "quantity": int(item.quantity),
             "unit_price": _money(item.unit_price_mad),
-        }
-        for item in order.items
-    ]
+        })
+    return lines
 
 
 def build_lead_payload(order: Any, *, source: str = "vitalizemaroc.shop") -> dict[str, Any]:

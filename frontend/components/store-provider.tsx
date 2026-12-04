@@ -3,8 +3,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CartLine, createOrder, decideUpsell, fetchCartQuote, Quote } from "@/lib/api";
-import { getProduct, MAX_QUANTITY } from "@/lib/catalog";
-import { tierTotal } from "@/lib/pricing";
+import { isOrderable, lineTotal, MAX_QUANTITY } from "@/lib/catalog";
+import { ApiError } from "@/lib/errors";
 import { getTrackingPayload, newEventId, trackEvent } from "@/lib/tracking";
 import { CartUI } from "@/components/cart-ui";
 
@@ -17,7 +17,7 @@ type StoreContextValue = {
   cartCount: number;
 };
 
-export type Upsell = { token: string; sku: string; name_ar: string; price_mad: number; expires_at: string };
+export type Upsell = { token: string; sku: string; name_ar: string; price_mad: number; regular_price_mad: number; expires_at: string };
 export type CustomerInput = { name: string; phone: string; city: string };
 
 const CART_KEY = "vitalize-cart";
@@ -39,7 +39,7 @@ function readSavedCart(): CartLine[] {
     if (!Array.isArray(parsed)) return [];
     const merged = new Map<string, number>();
     for (const line of parsed) {
-      if (typeof line?.sku === "string" && getProduct(line.sku) && Number.isInteger(line.quantity)) {
+      if (typeof line?.sku === "string" && isOrderable(line.sku) && Number.isInteger(line.quantity)) {
         merged.set(line.sku, clamp((merged.get(line.sku) ?? 0) + line.quantity));
       }
     }
@@ -63,12 +63,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState("");
   const [upsell, setUpsell] = useState<Upsell | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
 
   const idempotencyKey = useRef<string | null>(null);
   const submittingRef = useRef(false);
   const decidingRef = useRef(false);
-  const autoDeclined = useRef(false);
   const upsellRef = useRef<Upsell | null>(null);
 
   useEffect(() => {
@@ -110,8 +108,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [hydrated, lines]);
 
   const add = useCallback((sku: string, quantity: number) => {
-    const product = getProduct(sku);
-    if (!product) return;
+    if (!isOrderable(sku)) return;
     const amount = clamp(quantity);
     if (amount < 1) return;
     setLines((current) => {
@@ -119,7 +116,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!found) return [...current, { sku, quantity: amount }];
       return current.map((line) => (line.sku === sku ? { ...line, quantity: clamp(line.quantity + amount) } : line));
     });
-    const total = tierTotal(product.tiers, amount);
+    const total = lineTotal(sku, amount);
     trackEvent("AddToCart", { items: [{ sku, quantity: amount, price: Math.round((total / amount) * 100) / 100 }], value: total });
     setCartOpen(true);
   }, []);
@@ -194,10 +191,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (result.upsell) {
           const next = { ...result.upsell, token: result.order_token };
           upsellRef.current = next;
-          autoDeclined.current = false;
           setCheckoutOpen(false);
           setUpsell(next);
-          setSecondsLeft(Math.max(0, Math.ceil((Date.parse(next.expires_at) - Date.now()) / 1000)));
         } else {
           finishOrder(result.order_token);
         }
@@ -222,6 +217,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await decideUpsell(current.token, decision);
         finishOrder(current.token);
       } catch (cause) {
+        if (cause instanceof ApiError && cause.code === "upsell_window_closed") {
+          // The original order is already saved and sent; show it on the thank-you page with a note.
+          window.sessionStorage.setItem("vitalize-upsell-late", "1");
+          finishOrder(current.token);
+          return;
+        }
         setError(cause instanceof Error ? cause.message : "تعذر تأكيد الاختيار");
       } finally {
         decidingRef.current = false;
@@ -231,19 +232,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [finishOrder],
   );
 
-  useEffect(() => {
-    if (!upsell) return;
-    const timer = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((Date.parse(upsell.expires_at) - Date.now()) / 1000));
-      setSecondsLeft(remaining);
-      // One automatic decline attempt; if the network fails the shopper retries manually (no request loop).
-      if (remaining === 0 && !autoDeclined.current) {
-        autoDeclined.current = true;
-        void decide("decline");
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [upsell, decide]);
 
   return (
     <StoreContext.Provider value={contextValue}>
@@ -259,7 +247,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         deciding={deciding}
         error={error}
         upsell={upsell}
-        secondsLeft={secondsLeft}
         onCloseCart={() => setCartOpen(false)}
         onOpenCheckout={openCheckout}
         onCloseCheckout={() => setCheckoutOpen(false)}

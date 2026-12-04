@@ -22,5 +22,8 @@ test = ["pytest>=8,<9"]
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["store_config.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

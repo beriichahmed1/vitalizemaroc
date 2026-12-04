@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductViewTracker } from "@/components/product-view-tracker";
 import { AddToCartButton, ProductPurchase } from "@/components/purchase";
-import { formatMad, getProduct, products } from "@/lib/catalog";
+import { formatMad, getProduct, listedProducts, products } from "@/lib/catalog";
+import { formatPerUnit } from "@/lib/pricing";
 import { productContent, themeStyle } from "@/lib/product-content";
 import { reviews } from "@/lib/reviews";
 import { whatsappUrl } from "@/lib/site";
@@ -172,7 +173,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           {product.tiers.map((tierPrice, index) => (
             <div className="total-row" key={tierPrice}>
               <span>{index === 0 ? "قطعة وحدة" : index === 1 ? "قطعتين" : "3 قطع"}</span>
-              <strong>{formatMad(tierPrice)}</strong>
+              <strong>{formatMad(tierPrice)} <small className="muted">· {formatPerUnit(tierPrice, index + 1)}</small></strong>
             </div>
           ))}
         </div>
@@ -195,7 +196,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <section className="section">
         <h2>منتجات أخرى</h2>
         <div className="product-grid">
-          {products.filter((item) => item.sku !== product.sku).map((item) => (
+          {listedProducts.filter((item) => item.sku !== product.sku).map((item) => (
             <article className="product-card" key={item.sku}>
               <Link href={`/products/${item.slug}`} className="product-art">
   {CROSS_IMAGES[item.slug] ? (

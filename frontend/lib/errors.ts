@@ -7,7 +7,17 @@ const MESSAGES: Record<string, string> = {
   idempotency_key_reused: "وقع مشكل فالطلب. عاود حاول.",
   order_conflict: "وقع مشكل فالطلب. عاود حاول.",
   order_not_found: "ما لقيناش هاد الطلب.",
+  upsell_window_closed: "الطلب ديالك تسجل كيفما كان، بلا العلبة الزايدة.",
 };
+
+/** Error carrying the API's error code (e.g. "upsell_window_closed") next to the Arabic message. */
+export class ApiError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 const FIELD_MESSAGES: Record<string, string> = {
   phone: "رقم الهاتف ماشي صحيح. دخل رقم مغربي كيبدا بـ 06 أو 07.",

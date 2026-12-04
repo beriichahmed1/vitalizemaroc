@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import type { CartLine, Quote } from "@/lib/api";
-import { getProduct, products } from "@/lib/catalog";
-import { formatMad } from "@/lib/pricing";
+import { boxesInCart, getMixPack, getProduct, lineLabel, listedProducts } from "@/lib/catalog";
+import { discountPercent, formatMad } from "@/lib/pricing";
 import { themeStyle } from "@/lib/product-content";
 import { normalizeMoroccanMobile } from "@/lib/phone";
 import { useDialog } from "@/components/use-dialog";
@@ -16,7 +16,9 @@ const CITIES = [
   "آسفي", "الصويرة", "العرائش", "برشيد", "الخميسات", "الحسيمة", "تيزنيت", "ورزازات",
 ];
 
-function boxes(quantity: number) {
+function boxes(quantity: number, sku?: string) {
+  const pack = sku ? getMixPack(sku) : undefined;
+  if (pack) return `${quantity > 1 ? `${quantity} × ` : ""}${pack.shortLabel} (${pack.boxCount * quantity} boîtes)`;
   return `${quantity} ${quantity > 1 ? "boîtes" : "boîte"}`;
 }
 
@@ -31,7 +33,6 @@ type Props = {
   deciding: boolean;
   error: string;
   upsell: Upsell | null;
-  secondsLeft: number;
   onCloseCart: () => void;
   onOpenCheckout: () => void;
   onCloseCheckout: () => void;
@@ -52,21 +53,17 @@ export function CartUI(props: Props) {
   );
 }
 
-const THUMB_IMAGES: Record<string, string> = {
-  "immunity-shield": "/products/immunity-shield/main.png",
-  "vitality-gummies": "/products/vitality-gummies/main.jpg",
-};
-
-function Thumb({ slug, className }: { slug?: string; className: string }) {
-  const src = slug ? THUMB_IMAGES[slug] : undefined;
+/** Product image; a mix pack shows its two products side by side. */
+function Thumb({ sku, className }: { sku?: string; className: string }) {
+  const thumbs = sku ? lineLabel(sku).thumbs : [];
+  const style = thumbs.length === 1
+    ? { backgroundImage: `url(${thumbs[0]})`, backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center" }
+    : thumbs.length > 1
+      ? { backgroundImage: thumbs.map((src) => `url(${src})`).join(", "), backgroundSize: "50% auto", backgroundRepeat: "no-repeat", backgroundPosition: "left center, right center" }
+      : undefined;
   return (
-    <div
-      className={className}
-      role="img"
-      aria-label="صورة المنتج"
-      style={src ? { backgroundImage: `url(${src})`, backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center" } : undefined}
-    >
-      {src ? null : "صورة"}
+    <div className={className} role="img" aria-label="صورة المنتج" style={style}>
+      {thumbs.length ? null : "صورة"}
     </div>
   );
 }
@@ -74,8 +71,8 @@ function CartDrawer(props: Props) {
   const active = props.cartOpen && !props.checkoutOpen && !props.upsell;
   const ref = useDialog<HTMLElement>(active, props.onCloseCart);
   const { quote } = props;
-  const inCart = new Set(props.lines.map((line) => line.sku));
-  const crossSells = products.filter((product) => !inCart.has(product.sku));
+  const inCart = boxesInCart(props.lines);
+  const crossSells = listedProducts.filter((product) => !inCart.has(product.sku));
   const count = props.lines.reduce((sum, line) => sum + line.quantity, 0);
   const canCheckout = Boolean(quote?.checkout_ready) && !props.quoteLoading && !props.quoteError;
 
@@ -94,15 +91,14 @@ function CartDrawer(props: Props) {
         ) : (
           <>
             {props.lines.map((line) => {
-              const product = getProduct(line.sku);
+              const label = lineLabel(line.sku);
               const row = quote?.lines.find((item) => item.sku === line.sku);
-              if (!product) return null;
               return (
                 <div className="line-item" key={line.sku}>
-                  <Thumb slug={product.slug} className="thumb" />
+                  <Thumb sku={line.sku} className="thumb" />
                   <div className="line-info">
-                    <strong dir="ltr" className="fr-line">{product.nameFr}</strong>
-                    <div className="muted small">{boxes(line.quantity)}</div>
+                    <strong dir="ltr" className="fr-line">{label.nameFr}</strong>
+                    <div className="muted small">{boxes(line.quantity, line.sku)}</div>
                     <div className="price small">{row ? formatMad(row.offer_total_mad) : "..."}</div>
                     {row && row.savings_mad > 0 && <div className="saving-chip">وفرتي {formatMad(row.savings_mad)}</div>}
                     <button className="text-button" onClick={() => props.onRemove(line.sku)}>حيد المنتج</button>
@@ -122,7 +118,7 @@ function CartDrawer(props: Props) {
                 <p className="muted small">إضافة منتج كتبدل مجموع العرض؛ الثمن النهائي كيتحسب ف السلة.</p>
                 {crossSells.map((product) => (
                   <div className="cross-item" key={product.sku}>
-                    <Thumb slug={product.slug} className="thumb" />
+                    <Thumb sku={product.sku} className="thumb" />
                     <div className="line-info">
                       <strong dir="ltr" className="fr-line">{product.nameFr}</strong>
                       <div className="muted small">{formatMad(product.unitPrice)}</div>
@@ -209,7 +205,7 @@ function CheckoutDialog(props: Props) {
         </div>
         <div className="panel summary">
           {rows.map((row) => (
-            <div className="total-row" key={row.sku}><span className="co-row"><Thumb slug={getProduct(row.sku)?.slug} className="thumb sm" /><span><strong dir="ltr" className="fr-line">{getProduct(row.sku)?.nameFr ?? row.name_ar}</strong><small className="muted">{boxes(row.quantity)}</small></span></span><strong>{formatMad(row.offer_total_mad)}</strong></div>
+            <div className="total-row" key={row.sku}><span className="co-row"><Thumb sku={row.sku} className="thumb sm" /><span><strong dir="ltr" className="fr-line">{lineLabel(row.sku).nameFr}</strong><small className="muted">{boxes(row.quantity, row.sku)}</small></span></span><strong>{formatMad(row.offer_total_mad)}</strong></div>
           ))}
           {props.quote && props.quote.quantity_offer_savings_mad > 0 && (
             <div className="total-row saving-row"><span>مجموع التوفير</span><strong>{formatMad(props.quote.quantity_offer_savings_mad)}</strong></div>
@@ -243,40 +239,36 @@ function CheckoutDialog(props: Props) {
   );
 }
 
+/** Post-order popup. The order is already saved; no timer: two clear choices, Escape/× = "no". */
 function UpsellDialog(props: Props & { upsell: Upsell }) {
   const ref = useDialog<HTMLElement>(true, () => props.onDecision("decline"));
-  const [total] = useState(() => Math.max(1, props.secondsLeft));
-  const progress = Math.min(100, Math.max(0, (props.secondsLeft / total) * 100));
   const product = getProduct(props.upsell.sku);
-  const saving = product ? product.unitPrice - props.upsell.price_mad : 0;
+  const { price_mad: price, regular_price_mad: regular } = props.upsell;
+  const percent = discountPercent(regular, price);
 
   return (
     <div className="overlay center">
       <section className="dialog upsell themed" style={themeStyle(props.upsell.sku)} role="dialog" aria-modal="true" aria-labelledby="upsell-title" ref={ref} tabIndex={-1}>
         <div className="upsell-confirmed">✓ طلبك تسجل — المنتج ديالك مضمون بثمنو العادي</div>
-        <p className="muted small">عرض اختياري قبل ما نكملو · الدفع عند الاستلام · التوصيل شامل</p>
-        <div className="countdown" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
-        <p className="muted small" role="timer">باقي {props.secondsLeft} ثانية</p>
+        <p className="muted small">اختياري: تقدر تزيد علبة لنفس الطلب · الدفع عند الاستلام · التوصيل شامل</p>
         <div className="upsell-offer">
-          <Thumb slug={product?.slug} className="product-art upsell-art" />
+          <Thumb sku={product?.sku} className="product-art upsell-art" />
           <div>
-            <h2 id="upsell-title">زيد {product?.nameEn ?? "منتج"} بـ {formatMad(props.upsell.price_mad)} فقط</h2>
+            <h2 id="upsell-title">زيد علبة <span dir="ltr">{product?.nameEn ?? ""}</span> بـ {formatMad(price)}</h2>
             <p className="upsell-name"><span dir="ltr">{product?.nameFr}</span></p>
-            {product && (
-              <p className="upsell-price">
-                <s>{formatMad(product.unitPrice)}</s> <strong>{formatMad(props.upsell.price_mad)}</strong>
-                {saving > 0 && <span className="saving-chip">وفّر {formatMad(saving)}</span>}
-              </p>
-            )}
+            <p className="upsell-price">
+              {regular > price && <s>{formatMad(regular)}</s>} <strong>{formatMad(price)}</strong>
+              {percent > 0 && <span className="saving-chip" dir="ltr">-{percent}%</span>}
+            </p>
           </div>
         </div>
         <p className="muted small">كتزاد لنفس الطلب بلا مصاريف توصيل إضافية، وكتخلص كلشي عند الاستلام.</p>
         {props.error && <p className="form-error" role="alert">{props.error}</p>}
-        <button className="button full cta" disabled={props.deciding || props.secondsLeft <= 0} onClick={() => props.onDecision("accept")}>
-          نعم، زيدو للطلب — {formatMad(props.upsell.price_mad)}
+        <button className="button full cta upsell-yes" disabled={props.deciding} onClick={() => props.onDecision("accept")}>
+          زيد علبة — {formatMad(price)}
         </button>
-        <button className="button secondary full" disabled={props.deciding} onClick={() => props.onDecision("decline")}>
-          {props.error ? "عاود المحاولة" : "لا شكراً، كمل الطلب"}
+        <button className="button secondary full upsell-no" disabled={props.deciding} onClick={() => props.onDecision("decline")}>
+          لا، شكرا
         </button>
       </section>
     </div>

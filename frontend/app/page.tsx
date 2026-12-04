@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AddToCartButton } from "@/components/purchase";
-import { formatMad, products } from "@/lib/catalog";
+import { formatMad, listedProducts, mixPacks, PRODUCT_THUMBS } from "@/lib/catalog";
 
 const TRUST = [
   { title: "Livraison incluse dans le prix", text: "التوصيل شامل فالثمن لجميع مدن المغرب." },
@@ -48,7 +48,7 @@ export default function HomePage() {
       <section className="container section">
         <h2>اكتشف المنتجات</h2>
         <div className="product-grid">
-          {products.map((product) => (
+          {listedProducts.map((product) => (
             <article className="product-card" key={product.sku}>
               <Link href={`/products/${product.slug}`} className="product-art" aria-label={`تفاصيل ${product.nameAr}`}>
                 {HOME_IMAGES[product.slug] ? (
@@ -68,6 +68,27 @@ export default function HomePage() {
               </div>
             </article>
           ))}
+          {mixPacks.length > 0 && (
+            <article className="product-card mix-card">
+              <div className="product-art mix-art" aria-hidden="true">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={PRODUCT_THUMBS["vitality-gummies"]} alt="" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={PRODUCT_THUMBS["immunity-shield"]} alt="" />
+              </div>
+              <h3><span dir="ltr" className="fr-name">Pack Mix – Vitality Gummies + Immunity Shield</span><small className="muted">باك ميكس: جوج منتوجات فطلب واحد</small></h3>
+              {mixPacks.map((pack) => (
+                <div className="mix-option" key={pack.sku}>
+                  <div>
+                    <strong dir="ltr">{pack.shortLabel}</strong>
+                    <p className="price">{formatMad(pack.price)}</p>
+                    {pack.regularPrice > pack.price && <small className="saving-chip">وفّر {formatMad(pack.regularPrice - pack.price)}</small>}
+                  </div>
+                  <AddToCartButton sku={pack.sku}>زيد للسلة</AddToCartButton>
+                </div>
+              ))}
+            </article>
+          )}
         </div>
       </section>
 

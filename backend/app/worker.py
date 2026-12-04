@@ -7,7 +7,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.db import SessionLocal
@@ -18,6 +19,7 @@ from app.models import Order, SpaceSellerOutbox, TrackingOutbox, WebhookOutbox
 from app.orders import finalize_order
 from app.settings import get_settings
 from app.tracking.capi import TrackingSendError, send_conversion
+from app.upsell import EXPIRED, UPSELL_WINDOW_SECONDS
 
 logger = logging.getLogger("vitalize.worker")
 MAX_ATTEMPTS = 12
@@ -27,22 +29,66 @@ def backoff(attempts: int) -> datetime:
     return datetime.now(timezone.utc) + timedelta(seconds=min(30 * (2 ** min(attempts, 8)), 21600))
 
 
-def finalize_expired_orders() -> int:
-    now = datetime.now(timezone.utc)
+SWEEP_INTERVAL_SECONDS = 60
+
+
+def finalize_expired_orders(now: datetime | None = None) -> int:
+    """Safeguard: finalize every order still waiting on the popup once its hidden window is over.
+
+    Covers customers who closed the page and orders left over from a crash or restart. Each order
+    keeps its original items, is marked "expired", and is queued once: rows are locked (skip_locked),
+    finalize_order is a no-op for submitted orders, and the outbox tables are unique per order.
+    """
+    now = now or datetime.now(timezone.utc)
+    stale_before = now - timedelta(seconds=UPSELL_WINDOW_SECONDS)
     count = 0
-    with SessionLocal() as db:
-        orders = db.scalars(
-            select(Order)
-            .options(selectinload(Order.items))
-            .where(Order.status == "upsell_pending", Order.upsell_expires_at <= now)
-            .with_for_update(skip_locked=True)
-            .limit(50)
-        ).all()
-        for order in orders:
-            finalize_order(db, order)
-            count += 1
-        db.commit()
-    return count
+    while True:
+        with SessionLocal() as db:
+            ids = db.scalars(
+                select(Order.id)
+                .where(
+                    Order.status == "upsell_pending",
+                    or_(Order.upsell_expires_at <= now, Order.created_at <= stale_before),
+                )
+                .order_by(Order.created_at)
+                .limit(50)
+            ).all()
+        if not ids:
+            return count
+        progressed = False
+        for order_id in ids:
+            with SessionLocal() as db:
+                order = db.scalar(
+                    select(Order)
+                    .options(selectinload(Order.items))
+                    .where(Order.id == order_id, Order.status == "upsell_pending")
+                    .with_for_update(skip_locked=True)
+                )
+                if order is None:
+                    continue  # decided meanwhile, or another process holds it
+                order.upsell_outcome = EXPIRED
+                finalize_order(db, order)
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()  # another process already queued it: never send twice
+                    continue
+                count += 1
+                progressed = True
+        if not progressed:
+            return count
+
+
+async def sweep_stale_upsells_forever() -> None:
+    """Run the safeguard at startup, then every minute, independent of the main worker loop."""
+    while True:
+        try:
+            swept = await asyncio.to_thread(finalize_expired_orders)
+            if swept:
+                logger.info("upsell_sweep finalized=%s", swept)
+        except Exception as error:  # keep the loop alive; never log row data
+            logger.error("upsell_sweep_failed error=%s", type(error).__name__)
+        await asyncio.sleep(SWEEP_INTERVAL_SECONDS)
 
 
 def deliver_one_sheet() -> bool:

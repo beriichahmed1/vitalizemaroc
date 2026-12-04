@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AddToCartButton } from "@/components/purchase";
-import { formatMad, products } from "@/lib/catalog";
+import { formatMad, listedProducts } from "@/lib/catalog";
 
 const COLLECTION_IMAGES: Record<string, string> = {
   "immunity-shield": "/products/immunity-shield/main.png",
@@ -18,7 +18,7 @@ export default function CollectionPage() {
         <p className="muted">تفاصيل كل منتج والأثمنة حسب الكمية.</p>
       </header>
       <section className="product-grid section">
-        {products.map((product) => (
+        {listedProducts.map((product) => (
           <article className="product-card" key={product.sku}>
             <Link href={`/products/${product.slug}`} className="product-art" aria-label={`عرض ${product.nameAr}`}>
   {COLLECTION_IMAGES[product.slug] ? (
