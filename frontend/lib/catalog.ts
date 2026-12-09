@@ -1,5 +1,6 @@
 ﻿import { formatMad, tierTotal, type Tiers } from "./pricing.ts";
 import { STORE_CONFIG } from "./store-config.generated.ts";
+import { optimizedSrc } from "./optimized-images.ts";
 
 export { formatMad };
 
@@ -147,17 +148,22 @@ export function boxesInCart(lines: { sku: string; quantity: number }[]): Set<str
   return skus;
 }
 
+/** Small WebP copies for the cart / checkout / upsell thumbnails (shown at most ~110 px wide). */
+const CART_THUMBS: Record<string, string> = Object.fromEntries(
+  Object.entries(PRODUCT_THUMBS).map(([sku, src]) => [sku, optimizedSrc(src, 320)]),
+);
+
 /** Name and thumbnails for any cart / order line. */
 export function lineLabel(sku: string): { nameFr: string; nameAr: string; thumbs: string[]; isMix: boolean } {
   const pack = getMixPack(sku);
   if (pack) {
-    return { nameFr: pack.nameFr, nameAr: pack.nameAr, thumbs: pack.contents.map((item) => PRODUCT_THUMBS[item.sku]).filter(Boolean), isMix: true };
+    return { nameFr: pack.nameFr, nameAr: pack.nameAr, thumbs: pack.contents.map((item) => CART_THUMBS[item.sku]).filter(Boolean), isMix: true };
   }
   const product = getProduct(sku);
   return {
     nameFr: product?.nameFr ?? sku,
     nameAr: product?.nameAr ?? sku,
-    thumbs: PRODUCT_THUMBS[sku] ? [PRODUCT_THUMBS[sku]] : [],
+    thumbs: CART_THUMBS[sku] ? [CART_THUMBS[sku]] : [],
     isMix: false,
   };
 }

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductViewTracker } from "@/components/product-view-tracker";
 import { AddToCartButton, ProductPurchase } from "@/components/purchase";
 import { formatMad, getProduct, listedProducts, products } from "@/lib/catalog";
+import { imageSize } from "@/lib/optimized-images";
 import { boxesLabel, formatPerUnit } from "@/lib/pricing";
 import { productContent, themeStyle } from "@/lib/product-content";
 import { reviews } from "@/lib/reviews";
@@ -77,11 +79,15 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         {images.length > 0 ? (
   <div className="product-gallery" style={{ display: "grid", gap: 12 }}>
     {images.slice(0, 1).map((img) => (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      // LCP element: preloaded with high priority, never lazy.
+      <Image
         key={img.src}
         src={img.src}
         alt={img.alt}
+        {...imageSize(img.src)}
+        priority
+        fetchPriority="high"
+        sizes="(max-width: 768px) 340px, 544px"
         style={{ width: "100%", height: "auto", borderRadius: 16 }}
       />
     ))}
@@ -107,13 +113,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           </ul>
           <p>{product.nameAr} مصمم باش يكون جزء بسيط من روتينك اليومي، بتركيبة واضحة وثمن واضح.</p>
         </div>
-        {images[1] ? (<img src={images[1].src} alt={images[1].alt} style={{ width: "100%", height: "auto", borderRadius: 16 }} />) : (<div className="product-art" role="img" aria-label="صورة مؤقتة"><div><span className="muted">صورة نمط الحياة (مؤقتة)</span></div></div>)}
+        {images[1] ? (<Image src={images[1].src} alt={images[1].alt} {...imageSize(images[1].src)} loading="lazy" sizes="(max-width: 760px) calc(100vw - 32px), 540px" style={{ width: "100%", height: "auto", borderRadius: 16 }} />) : (<div className="product-art" role="img" aria-label="صورة مؤقتة"><div><span className="muted">صورة نمط الحياة (مؤقتة)</span></div></div>)}
       </section>
 
       <section className="section split flip" id="ingredients">
         {images[2] ? (
-  // eslint-disable-next-line @next/next/no-img-element
-  <img src={images[2].src} alt={images[2].alt} style={{ width: "100%", height: "auto", borderRadius: 16 }} />
+  <Image src={images[2].src} alt={images[2].alt} {...imageSize(images[2].src)} loading="lazy" sizes="(max-width: 760px) calc(100vw - 32px), 540px" style={{ width: "100%", height: "auto", borderRadius: 16 }} />
 ) : (
   <div className="product-art" role="img" aria-label="صورة مؤقتة للمكونات"><div><span className="muted">صورة المكونات / العلبة (مؤقتة)</span></div></div>
 )}
@@ -200,8 +205,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <article className="product-card" key={item.sku}>
               <Link href={`/products/${item.slug}`} className="product-art">
   {CROSS_IMAGES[item.slug] ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={CROSS_IMAGES[item.slug]} alt={item.nameEn} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+    <Image src={CROSS_IMAGES[item.slug]} alt={item.nameEn} {...imageSize(CROSS_IMAGES[item.slug])} loading="lazy" sizes="(max-width: 760px) calc(100vw - 32px), 320px" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
   ) : (
     "صورة المنتج"
   )}

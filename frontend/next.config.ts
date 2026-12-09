@@ -10,6 +10,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Product-page images are pre-generated WebP files (npm run optimize-images), served statically.
+  images: {
+    loaderFile: "./lib/image-loader.ts",
+    deviceSizes: [480, 640, 800, 1000],
+    imageSizes: [320],
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
