@@ -51,3 +51,4 @@ The backend catalog (`backend/app/pricing.py`) is the pricing authority; `fronte
 ## Before production
 
 Rotate the DB password that was shared in chat; set `DELIVERY_FEE_MAD=0` (free delivery is owner-approved) and the `NEXT_PUBLIC_WHATSAPP_NUMBER` build arg; replace placeholder images and policy text; deploy the Apps Script from `docs/` and test it with a separate test Sheet; review consent/legal requirements before enabling any pixel; verify CAPI events in each platform's test tool (see `docs/07-tracking-privacy-security.md`).
+redeploy: consent default false
