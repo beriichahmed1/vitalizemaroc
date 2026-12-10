@@ -41,6 +41,15 @@ export function ProductPurchase({ sku }: { sku: string }) {
   const [stickyVisible, setStickyVisible] = useState(false);
   const ctaRef = useRef<HTMLButtonElement | null>(null);
 
+  // A pack changed inside the COD form becomes this page's selection, so reopening the form
+  // with "اطلب الآن" keeps it instead of going back to the earlier choice.
+  const pick = store.packPick;
+  useEffect(() => {
+    if (pick?.sku !== sku) return;
+    setMixSku(null);
+    setQuantity(pick.quantity);
+  }, [pick, sku]);
+
   useEffect(() => {
     const node = ctaRef.current;
     if (!node || !("IntersectionObserver" in window)) return;

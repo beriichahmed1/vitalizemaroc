@@ -6,7 +6,7 @@ import { CartLine, createOrder, decideUpsell, fetchCartQuote, Quote } from "@/li
 import { isOrderable, lineTotal, MAX_QUANTITY } from "@/lib/catalog";
 import { ApiError } from "@/lib/errors";
 import { getTrackingPayload, newEventId, trackEvent } from "@/lib/tracking";
-import { CartUI, CHECKOUT_DRAFT_KEY } from "@/components/cart-ui";
+import { CartUI, CHECKOUT_DRAFT_KEY, quoteMatches } from "@/components/cart-ui";
 
 type StoreContextValue = {
   lines: CartLine[];
@@ -14,6 +14,8 @@ type StoreContextValue = {
   /** Product-page "اطلب الآن": puts the chosen pack in the cart and opens the COD form directly. */
   buyNow: (sku: string, quantity: number) => void;
   setQuantity: (sku: string, quantity: number) => void;
+  /** Last pack chosen inside the COD form, so the product page shows (and reorders) the same pack. */
+  packPick: { sku: string; quantity: number } | null;
   remove: (sku: string) => void;
   openCart: () => void;
   cartCount: number;
@@ -47,13 +49,6 @@ function clamp(quantity: number) {
   return Math.max(0, Math.min(MAX_QUANTITY, Math.floor(quantity)));
 }
 
-/** True when the quote was computed for exactly these cart lines (not a stale one). */
-function quoteMatches(quote: Quote, lines: CartLine[]) {
-  return (
-    quote.lines.length === lines.length &&
-    lines.every((line) => quote.lines.some((row) => row.sku === line.sku && row.quantity === line.quantity))
-  );
-}
 
 function readSavedCart(): CartLine[] {
   try {
@@ -85,6 +80,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState("");
   const [upsell, setUpsell] = useState<Upsell | null>(null);
+  const [packPick, setPackPick] = useState<{ sku: string; quantity: number } | null>(null);
 
   const idempotencyKey = useRef<string | null>(null);
   const submittingRef = useRef(false);
@@ -167,12 +163,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  // Pack switch inside the COD form: same cart update as the cart's quantity buttons, no event.
+  const choosePack = useCallback((sku: string, quantity: number) => {
+    const next = clamp(quantity);
+    if (next < 1) return;
+    setQuantity(sku, next);
+    setPackPick({ sku, quantity: next });
+  }, [setQuantity]);
+
   const remove = useCallback((sku: string) => setLines((current) => current.filter((line) => line.sku !== sku)), []);
   const openCart = useCallback(() => setCartOpen(true), []);
   const cartCount = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
   const contextValue = useMemo(
-    () => ({ lines, add, buyNow, setQuantity, remove, openCart, cartCount }),
-    [lines, add, buyNow, setQuantity, remove, openCart, cartCount],
+    () => ({ lines, add, buyNow, setQuantity, packPick, remove, openCart, cartCount }),
+    [lines, add, buyNow, setQuantity, packPick, remove, openCart, cartCount],
   );
 
   useEffect(() => {
@@ -315,6 +319,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onDecision={decide}
         onAdd={add}
         onSetQuantity={setQuantity}
+        onChoosePack={choosePack}
         onRemove={remove}
       />
     </StoreContext.Provider>

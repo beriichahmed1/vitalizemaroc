@@ -178,6 +178,12 @@ h1, h2, h3, .hero-title { font-family: var(--font-tajawal), Tahoma, sans-serif; 
 .sticky-packs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sticky-pack { min-height: 40px; border: 1px solid var(--line); border-radius: 9px; background: white; font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
 .sticky-pack.selected { border: 2px solid var(--accent, var(--green)); background: var(--accent-tint, #e7f3ec); }
+.pack-picker { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+.pack-picker legend { padding: 0; margin-bottom: 8px; font-weight: 800; }
+.form-packs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.form-pack { display: grid; gap: 2px; justify-items: center; min-height: 58px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: white; font: inherit; color: inherit; cursor: pointer; }
+.form-pack strong { color: var(--green); }
+.form-pack.selected { border: 2px solid var(--accent, var(--green)); background: var(--accent-tint, #e7f3ec); }
 .sticky-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sticky-summary { font-size: 1rem; white-space: nowrap; }
 .sticky-row .button { flex: 1; max-width: 60%; white-space: nowrap; }
