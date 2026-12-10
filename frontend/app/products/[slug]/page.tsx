@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ClarityTag } from "@/components/clarity-tag";
 import { ProductViewTracker } from "@/components/product-view-tracker";
 import { AddToCartButton, ProductPurchase } from "@/components/purchase";
 import { formatMad, getProduct, listedProducts, products } from "@/lib/catalog";
@@ -64,6 +65,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   return (
     <main className="container themed" style={themeStyle(product.sku)}>
       <ProductViewTracker sku={product.sku} />
+      <ClarityTag />
       <section className="product-layout" id="order">
         <div>
           <p className="chip-line"><span className="best-chip">🚚 Livraison incluse · التوصيل شامل فالثمن</span></p>

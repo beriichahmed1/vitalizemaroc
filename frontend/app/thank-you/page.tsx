@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { ClarityTag } from "@/components/clarity-tag";
 import { fetchOrderStatus, updateOrderContact, type OrderStatus } from "@/lib/api";
 import { getMixPack, lineLabel } from "@/lib/catalog";
 import { normalizeMoroccanMobile } from "@/lib/phone";
@@ -83,6 +84,7 @@ export default function ThankYouPage() {
 
   return (
     <main className="container section">
+      <ClarityTag />
       <section className="panel thank-you">
         <div className="thank-badge">✓</div>
         <h1>شكراً على الطلب</h1>
