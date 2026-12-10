@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import type { CartLine, Quote } from "@/lib/api";
 import { boxesInCart, getMixPack, getProduct, lineLabel, listedProducts } from "@/lib/catalog";
 import { discountPercent, formatMad } from "@/lib/pricing";
@@ -151,6 +151,26 @@ function CartDrawer(props: Props) {
 
 type Errors = Partial<Record<"name" | "phone" | "city", string>>;
 
+/** What the customer typed in the COD form, kept for this tab until an order is saved. */
+export const CHECKOUT_DRAFT_KEY = "vitalize-checkout-draft";
+const EMPTY_DRAFT: CustomerInput = { name: "", phone: "", city: "" };
+
+function readDraft(): CustomerInput {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      return {
+        name: typeof saved.name === "string" ? saved.name : "",
+        phone: typeof saved.phone === "string" ? saved.phone : "",
+        city: typeof saved.city === "string" ? saved.city : "",
+      };
+    }
+  } catch {
+    // Unreadable draft: start empty.
+  }
+  return EMPTY_DRAFT;
+}
+
 function validate(values: CustomerInput): Errors {
   const errors: Errors = {};
   if (values.name.trim().length < 2) errors.name = "كتب الاسم الكامل.";
@@ -162,9 +182,18 @@ function validate(values: CustomerInput): Errors {
 function CheckoutDialog(props: Props) {
   const active = props.checkoutOpen && !props.upsell;
   const ref = useDialog<HTMLElement>(active, props.onCloseCheckout);
-  const [values, setValues] = useState<CustomerInput>({ name: "", phone: "", city: "" });
+  // Restored when the form is reopened (closing with × or a tap outside no longer loses it).
+  const [values, setValues] = useState<CustomerInput>(readDraft);
   const [errors, setErrors] = useState<Errors>({});
   const rows = props.quote?.lines ?? [];
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(values));
+    } catch {
+      // Storage unavailable (private mode): the form still works, it just is not restored.
+    }
+  }, [values]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

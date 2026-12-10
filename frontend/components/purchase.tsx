@@ -57,7 +57,8 @@ export function ProductPurchase({ sku }: { sku: string }) {
   const mixes = mixPacksWith(product.sku);
   const selectedMix = mixes.find((pack) => pack.sku === mixSku) ?? null;
   const total = selectedMix ? selectedMix.price : tierTotal(product.tiers, quantity);
-  const addSelection = () => (selectedMix ? store.add(selectedMix.sku, 1) : store.add(sku, quantity));
+  // Both "اطلب الآن" buttons open the COD form directly (AddToCart, then InitiateCheckout).
+  const addSelection = () => (selectedMix ? store.buyNow(selectedMix.sku, 1) : store.buyNow(sku, quantity));
   const selectTier = (count: number) => {
     setMixSku(null);
     setQuantity(count);

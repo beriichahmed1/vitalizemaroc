@@ -6,11 +6,13 @@ import { CartLine, createOrder, decideUpsell, fetchCartQuote, Quote } from "@/li
 import { isOrderable, lineTotal, MAX_QUANTITY } from "@/lib/catalog";
 import { ApiError } from "@/lib/errors";
 import { getTrackingPayload, newEventId, trackEvent } from "@/lib/tracking";
-import { CartUI } from "@/components/cart-ui";
+import { CartUI, CHECKOUT_DRAFT_KEY } from "@/components/cart-ui";
 
 type StoreContextValue = {
   lines: CartLine[];
   add: (sku: string, quantity: number) => void;
+  /** Product-page "اطلب الآن": puts the chosen pack in the cart and opens the COD form directly. */
+  buyNow: (sku: string, quantity: number) => void;
   setQuantity: (sku: string, quantity: number) => void;
   remove: (sku: string) => void;
   openCart: () => void;
@@ -21,6 +23,18 @@ export type Upsell = { token: string; sku: string; name_ar: string; price_mad: n
 export type CustomerInput = { name: string; phone: string; city: string };
 
 const CART_KEY = "vitalize-cart";
+/** InitiateCheckout is sent once per browser session (tab), not on every opening of the form. */
+const INITIATE_CHECKOUT_KEY = "vitalize-initiate-checkout-sent";
+
+function firstCheckoutThisSession(): boolean {
+  try {
+    if (window.sessionStorage.getItem(INITIATE_CHECKOUT_KEY)) return false;
+    window.sessionStorage.setItem(INITIATE_CHECKOUT_KEY, "1");
+  } catch {
+    // Storage unavailable: fall back to sending it, as before.
+  }
+  return true;
+}
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function useStore() {
@@ -31,6 +45,14 @@ export function useStore() {
 
 function clamp(quantity: number) {
   return Math.max(0, Math.min(MAX_QUANTITY, Math.floor(quantity)));
+}
+
+/** True when the quote was computed for exactly these cart lines (not a stale one). */
+function quoteMatches(quote: Quote, lines: CartLine[]) {
+  return (
+    quote.lines.length === lines.length &&
+    lines.every((line) => quote.lines.some((row) => row.sku === line.sku && row.quantity === line.quantity))
+  );
 }
 
 function readSavedCart(): CartLine[] {
@@ -68,6 +90,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const submittingRef = useRef(false);
   const decidingRef = useRef(false);
   const upsellRef = useRef<Upsell | null>(null);
+  // Set by buyNow: open the COD form as soon as the quote for the new cart is ready.
+  const checkoutRequested = useRef(false);
 
   useEffect(() => {
     setLines(readSavedCart());
@@ -121,6 +145,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCartOpen(true);
   }, []);
 
+  const buyNow = useCallback((sku: string, quantity: number) => {
+    if (!isOrderable(sku)) return;
+    const amount = clamp(quantity);
+    if (amount < 1) return;
+    // The chosen pack replaces the same product's line, so a second click never doubles it.
+    setLines((current) =>
+      current.some((line) => line.sku === sku)
+        ? current.map((line) => (line.sku === sku ? { ...line, quantity: amount } : line))
+        : [...current, { sku, quantity: amount }],
+    );
+    const total = lineTotal(sku, amount);
+    trackEvent("AddToCart", { items: [{ sku, quantity: amount, price: Math.round((total / amount) * 100) / 100 }], value: total });
+    checkoutRequested.current = true;
+  }, []);
+
   const setQuantity = useCallback((sku: string, quantity: number) => {
     const next = clamp(quantity);
     setLines((current) =>
@@ -132,8 +171,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const openCart = useCallback(() => setCartOpen(true), []);
   const cartCount = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
   const contextValue = useMemo(
-    () => ({ lines, add, setQuantity, remove, openCart, cartCount }),
-    [lines, add, setQuantity, remove, openCart, cartCount],
+    () => ({ lines, add, buyNow, setQuantity, remove, openCart, cartCount }),
+    [lines, add, buyNow, setQuantity, remove, openCart, cartCount],
   );
 
   useEffect(() => {
@@ -148,16 +187,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!quote?.checkout_ready || quoteLoading || quoteError) return;
     setError("");
     if (!idempotencyKey.current) idempotencyKey.current = newEventId();
-    trackEvent("InitiateCheckout", {
-      items: quote.lines.map((line) => ({
-        sku: line.sku,
-        quantity: line.quantity,
-        price: Math.round((line.offer_total_mad / line.quantity) * 100) / 100,
-      })),
-      value: quote.merchandise_total_mad,
-    });
+    if (firstCheckoutThisSession()) {
+      trackEvent("InitiateCheckout", {
+        items: quote.lines.map((line) => ({
+          sku: line.sku,
+          quantity: line.quantity,
+          price: Math.round((line.offer_total_mad / line.quantity) * 100) / 100,
+        })),
+        value: quote.merchandise_total_mad,
+      });
+    }
     setCheckoutOpen(true);
   }, [quote, quoteLoading, quoteError]);
+
+  useEffect(() => {
+    if (!checkoutRequested.current || quoteLoading) return;
+    if (quoteError || (quote && !quote.checkout_ready)) {
+      // Price could not be confirmed: show the cart, which explains the problem.
+      checkoutRequested.current = false;
+      setCartOpen(true);
+      return;
+    }
+    if (quote && quoteMatches(quote, lines)) {
+      checkoutRequested.current = false;
+      openCheckout();
+    }
+  }, [lines, quote, quoteLoading, quoteError, openCheckout]);
 
   const finishOrder = useCallback(
     (token: string) => {
@@ -188,6 +243,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           customer,
           tracking: getTrackingPayload(),
         });
+        // The order is saved: the typed details are no longer needed in this tab.
+        try {
+          window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+        } catch {
+          // Storage unavailable: nothing was saved either.
+        }
         if (result.upsell) {
           const next = { ...result.upsell, token: result.order_token };
           upsellRef.current = next;
